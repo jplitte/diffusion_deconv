@@ -1,0 +1,19 @@
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.ipynb_checkpoints/
+
+# outputs/logs
+*.log
+*.tmp
+*.cache
+*.png
+*.pdf
+
+# OS
+.DS_Store
+Thumbs.db
