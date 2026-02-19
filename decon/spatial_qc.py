@@ -109,6 +109,10 @@ class MessageCollector:
         ]
 
 
+def _log(message: str) -> None:
+    print(f"[spatial-qc] {message}", file=sys.stderr)
+
+
 def _nested_get(dct: dict[str, Any], keys: Sequence[str]) -> Any:
     cur: Any = dct
     for key in keys:
@@ -1091,6 +1095,7 @@ def run_spatial_qc(
     axis_swap_margin: float = 0.15,
     settings_snapshot: Optional[dict[str, Any]] = None,
 ) -> tuple[int, dict[str, Any]]:
+    _log("starting run")
     cfg_for_validation = {
         "h5ad": h5ad,
         "image": image,
@@ -1121,10 +1126,17 @@ def run_spatial_qc(
     outdir.mkdir(parents=True, exist_ok=True)
     plot_dir = outdir / "plots"
     plot_dir.mkdir(parents=True, exist_ok=True)
+    _log(f"outputs will be written to {outdir}")
 
-    print(f"[spatial-qc] reading {h5ad}", file=sys.stderr)
+    _log(f"reading AnnData: {h5ad}")
     adata = ad.read_h5ad(h5ad)
+    _log(f"AnnData loaded: n_obs={adata.n_obs}, n_vars={adata.n_vars}")
+    _log("inferring observation coordinates")
     inferred = infer_obs_coordinates(adata, x_col=x_col, y_col=y_col, collector=collector)
+    _log(
+        f"coordinate source={inferred['source']} x_col={inferred['x_col']} "
+        f"y_col={inferred['y_col']}"
+    )
     coords = inferred["coords"]
     valid_mask = inferred["valid_mask"]
     valid_idx = np.flatnonzero(valid_mask)
@@ -1132,6 +1144,10 @@ def run_spatial_qc(
         collector.fail("NO_VALID_COORDS", "No finite coordinates found for observations.")
 
     coverage_fraction = float(valid_idx.size / adata.n_obs) if adata.n_obs else 0.0
+    _log(
+        f"coordinate coverage: {valid_idx.size}/{adata.n_obs} "
+        f"({coverage_fraction:.4f})"
+    )
     if coverage_fraction < min_coord_coverage:
         collector.fail(
             "COORD_COVERAGE_LOW",
@@ -1143,7 +1159,13 @@ def run_spatial_qc(
 
     image_ctx: Optional[ImageContext] = None
     if image is not None:
+        _log(f"loading image: {image}")
         image_ctx = _load_image(image, max_dim=max_dim)
+        _log(
+            "image loaded: "
+            f"{image_ctx.full_width}x{image_ctx.full_height}, "
+            f"downsample={image_ctx.downsample_factor}"
+        )
 
     contour_sets: list[ContourSet] = []
     contour_metrics: dict[str, Any] = {}
@@ -1153,6 +1175,7 @@ def run_spatial_qc(
     ):
         if path is None:
             continue
+        _log(f"loading contour CSV ({label}): {path}")
         contour_set, metrics = _load_contour_csv(
             path=path,
             label=label,
@@ -1162,7 +1185,12 @@ def run_spatial_qc(
         )
         contour_sets.append(contour_set)
         contour_metrics[label] = metrics
+        _log(
+            f"loaded {label} contours: n_contours={metrics['n_contours']}, "
+            f"rows_valid_xy={metrics['rows_valid_xy']}"
+        )
 
+    _log("running pass 1 (coordinate overlay)")
     sample_idx = _sample_indices(valid_idx, sample_size=sample_size, seed=seed)
     in_bounds_fraction: Optional[float] = None
     if image_ctx is not None and valid_idx.size:
@@ -1202,6 +1230,7 @@ def run_spatial_qc(
             max_contours_plot=max_contours_plot,
             seed=seed,
         )
+        _log(f"pass 1 overlay plot saved: {plot_dir / 'pass1_coordinate_overlay.png'}")
     else:
         collector.fail("MATPLOTLIB_MISSING", "matplotlib is required to save QC plots.")
 
@@ -1234,14 +1263,22 @@ def run_spatial_qc(
 
     pass2_sets: dict[str, Any] = {}
     if contour_sets and valid_idx.size:
+        _log(
+            f"running pass 2 (contour consistency) on {len(contour_sets)} contour set(s)"
+        )
         analysis_idx = _sample_indices(
             valid_idx,
             sample_size=analysis_sample_size,
             seed=seed + 101,
         )
         obs_xy = coords[analysis_idx]
+        _log(f"pass 2 analysis observations: {obs_xy.shape[0]}")
 
         for i, contour_set in enumerate(contour_sets):
+            _log(
+                f"pass 2 processing {contour_set.label}: "
+                f"n_contours={contour_set.contour_ids.size}"
+            )
             if contour_set.centroids.size == 0:
                 collector.fail(
                     f"{contour_set.label.upper()}_NO_CONTOURS",
@@ -1355,6 +1392,11 @@ def run_spatial_qc(
                     distances=np.asarray(distances, dtype=np.float64),
                     in_bbox_fraction=in_bbox_fraction,
                 )
+            _log(
+                f"pass 2 {contour_set.label} done: "
+                f"median_distance={np.median(distances):.3f}, "
+                f"in_bbox_fraction={in_bbox_fraction:.3f}"
+            )
 
         if "nuclei" in pass2_sets and "expanded" in pass2_sets:
             n_area = (
@@ -1376,6 +1418,7 @@ def run_spatial_qc(
                     ),
                 )
     elif not contour_sets:
+        _log("pass 2 skipped: no contour CSV provided")
         collector.warn(
             "PASS2_SKIPPED_NO_CONTOURS",
             "No contour CSV was provided; pass 2 contour consistency was skipped.",
@@ -1417,16 +1460,13 @@ def run_spatial_qc(
         },
     }
 
+    _log("writing summary/report outputs")
     _write_outputs(outdir=outdir, summary=summary, collector=collector)
     if settings_snapshot is not None:
         _write_resolved_settings(outdir=outdir, cfg=settings_snapshot)
-
-    print(
-        (
-            f"[spatial-qc] completed with {collector.warn_count} WARN and "
-            f"{collector.fail_count} FAIL (exit={exit_code})"
-        ),
-        file=sys.stderr,
+    _log(
+        f"completed with {collector.warn_count} WARN and "
+        f"{collector.fail_count} FAIL (exit={exit_code})"
     )
     return exit_code, summary
 
@@ -1455,6 +1495,10 @@ def run_spatial_qc_cli(
     axis_swap_margin: Optional[float] = None,
 ) -> int:
     try:
+        _log(
+            "resolving settings and CLI arguments"
+            f"{f' from {settings_path}' if settings_path else ''}"
+        )
         cfg = resolve_spatial_qc_config(
             settings_path=settings_path,
             h5ad=h5ad,
@@ -1476,6 +1520,11 @@ def run_spatial_qc_cli(
             min_in_bounds_fraction=min_in_bounds_fraction,
             min_bbox_fraction=min_bbox_fraction,
             axis_swap_margin=axis_swap_margin,
+        )
+        _log(
+            f"resolved inputs: h5ad={cfg['h5ad']}, "
+            f"image={cfg['image']}, nuclei={cfg['nuclei_contours']}, "
+            f"expanded={cfg['expanded_contours']}"
         )
         exit_code, _ = run_spatial_qc(
             h5ad=cfg["h5ad"],
@@ -1501,5 +1550,5 @@ def run_spatial_qc_cli(
         )
         return exit_code
     except Exception as exc:
-        print(f"[spatial-qc] runtime error: {exc}", file=sys.stderr)
+        _log(f"runtime error: {exc}")
         return 1
