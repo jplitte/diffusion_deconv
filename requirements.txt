@@ -13,5 +13,7 @@ duckdb
 rpy2
 numba
 matplotlib
+tifffile
+Pillow
 seaborn
 plotly
