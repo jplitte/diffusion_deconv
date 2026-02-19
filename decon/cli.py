@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .fit_kernel import fit_kernel_main
 from .category_calls import category_calls_main
-from .celltyping_adapters import run_celltyping_main
+from .cell_typing_adapters import run_celltyping_main
 from .spatial_qc import run_spatial_qc_cli
 from .upfront_qc import run_upfront_qc_cli
 
