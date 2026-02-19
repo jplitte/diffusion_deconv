@@ -8,7 +8,12 @@ import anndata as ad
 import numpy as np
 import scipy.sparse as sp
 
-from decon.spatial_qc import MessageCollector, infer_obs_coordinates, run_spatial_qc
+from decon.spatial_qc import (
+    MessageCollector,
+    infer_obs_coordinates,
+    resolve_spatial_qc_config,
+    run_spatial_qc,
+)
 
 
 def _write_h5ad_with_coords(path: Path, x: np.ndarray, y: np.ndarray) -> None:
@@ -107,3 +112,54 @@ def test_spatial_qc_runs_with_contours_and_is_deterministic(tmp_path: Path) -> N
 
     loaded = json.loads(summary_path.read_text(encoding="utf-8"))
     assert loaded["status"]["exit_code"] == 0
+
+
+def test_resolve_spatial_qc_config_uses_roots(tmp_path: Path) -> None:
+    settings = tmp_path / "spatial_settings.yml"
+    settings.write_text(
+        "\n".join(
+            [
+                "paths:",
+                f"  spatial_data_root: {tmp_path / 'spatial_data'}",
+                f"  output_root: {tmp_path / 'out_root'}",
+                "spatial_qc:",
+                "  inputs:",
+                "    h5ad: EXP01_cell_binned_raw.h5ad",
+                "    image: EXP01.ome.tiff",
+                "    nuclei_contours: EXP01_nuclei_contour_coords.csv",
+                "  output:",
+                "    outdir: spatial_qc_out",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    cfg = resolve_spatial_qc_config(
+        settings_path=settings,
+        h5ad=None,
+        image=None,
+        nuclei_contours=None,
+        expanded_contours=None,
+        outdir=None,
+        x_col=None,
+        y_col=None,
+        contour_x_col=None,
+        contour_y_col=None,
+        contour_id_col=None,
+        max_dim=None,
+        sample_size=None,
+        analysis_sample_size=None,
+        max_contours_plot=None,
+        seed=None,
+        min_coord_coverage=None,
+        min_in_bounds_fraction=None,
+        min_bbox_fraction=None,
+        axis_swap_margin=None,
+    )
+
+    assert cfg["h5ad"] == (tmp_path / "spatial_data" / "EXP01_cell_binned_raw.h5ad")
+    assert cfg["image"] == (tmp_path / "spatial_data" / "EXP01.ome.tiff")
+    assert cfg["nuclei_contours"] == (
+        tmp_path / "spatial_data" / "EXP01_nuclei_contour_coords.csv"
+    )
+    assert cfg["outdir"] == (tmp_path / "out_root" / "spatial_qc_out")

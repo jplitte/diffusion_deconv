@@ -81,3 +81,8 @@ Outputs:
 - `spatial_qc_settings_resolved.yml`
 - `plots/pass1_coordinate_overlay.png`
 - `plots/pass2_*_distance_hist.png`
+
+Path resolution from settings:
+- Relative input files resolve against `spatial_qc.inputs.data_dir` (fallback: `paths.spatial_data_root`, then `paths.qc_data_root`).
+- Relative QC input files resolve against `qc.inputs.data_dir` (fallback: `paths.qc_data_root`).
+- Relative `outdir` values resolve against `paths.output_root` when provided.

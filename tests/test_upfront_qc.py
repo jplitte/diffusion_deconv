@@ -234,3 +234,46 @@ def test_resolve_qc_config_reads_yaml_values(tmp_path: Path) -> None:
     assert cfg["min_umi"] == 30
     assert cfg["human_patterns"] == ("human", "ensg")
     assert cfg["pig_patterns"] == ("pig", "enssscg")
+
+
+def test_resolve_qc_config_uses_data_and_output_roots(tmp_path: Path) -> None:
+    settings = tmp_path / "settings.yml"
+    settings.write_text(
+        "\n".join(
+            [
+                "paths:",
+                f"  qc_data_root: {tmp_path / 'data_root'}",
+                f"  output_root: {tmp_path / 'out_root'}",
+                "qc:",
+                "  inputs:",
+                "    grid: EXP03_grid_raw.h5ad",
+                "    cell: EXP03_cell_raw.h5ad",
+                "    manifest: pipeline-manifest.json",
+                "  output:",
+                "    outdir: qc_out",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    cfg = resolve_qc_run_config(
+        settings_path=settings,
+        grid=None,
+        cell=None,
+        grid_lib=None,
+        cell_lib=None,
+        manifest=None,
+        outdir=None,
+        backed=None,
+        mixed_low=None,
+        mixed_high=None,
+        min_umi=None,
+        human_patterns=None,
+        pig_patterns=None,
+        make_plots=None,
+        chunk_size=None,
+    )
+
+    assert cfg["grid"] == (tmp_path / "data_root" / "EXP03_grid_raw.h5ad")
+    assert cfg["cell"] == (tmp_path / "data_root" / "EXP03_cell_raw.h5ad")
+    assert cfg["manifest"] == (tmp_path / "data_root" / "pipeline-manifest.json")
+    assert cfg["outdir"] == (tmp_path / "out_root" / "qc_out")

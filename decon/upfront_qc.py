@@ -113,6 +113,35 @@ def _resolve_setting(
     return default
 
 
+def _resolve_root_path(
+    root_value: Any, settings_path: Optional[Path]
+) -> Optional[Path]:
+    if root_value is None:
+        return None
+    root = Path(root_value).expanduser()
+    if root.is_absolute() or settings_path is None:
+        return root
+    return settings_path.parent / root
+
+
+def _resolve_config_path(
+    path_value: Any,
+    *,
+    root: Optional[Path],
+    settings_path: Optional[Path],
+) -> Optional[Path]:
+    if path_value is None:
+        return None
+    path = Path(path_value).expanduser()
+    if path.is_absolute():
+        return path
+    if root is not None:
+        return root / path
+    if settings_path is not None:
+        return settings_path.parent / path
+    return path
+
+
 def _normalize_patterns(value: Any, default: Sequence[str]) -> tuple[str, ...]:
     if value is None:
         return tuple(default)
@@ -241,6 +270,26 @@ def resolve_qc_run_config(
             ("pig_patterns",),
         ),
     )
+    resolved_data_root = _resolve_setting(
+        None,
+        settings,
+        (
+            ("qc", "inputs", "data_dir"),
+            ("paths", "qc_data_root"),
+            ("paths", "data_root"),
+            ("data_dir",),
+            ("qc_data_root",),
+        ),
+    )
+    resolved_output_root = _resolve_setting(
+        None,
+        settings,
+        (
+            ("qc", "output", "output_root"),
+            ("paths", "output_root"),
+            ("output_root",),
+        ),
+    )
 
     if resolved_grid is None or resolved_cell is None:
         raise ValueError(
@@ -248,14 +297,30 @@ def resolve_qc_run_config(
             "or set qc.inputs.grid / qc.inputs.cell in the settings YAML."
         )
 
+    data_root = _resolve_root_path(resolved_data_root, settings_path)
+    output_root = _resolve_root_path(resolved_output_root, settings_path)
     config = {
         "settings_path": str(settings_path) if settings_path else None,
-        "grid": Path(resolved_grid),
-        "cell": Path(resolved_cell),
-        "grid_lib": Path(resolved_grid_lib) if resolved_grid_lib else None,
-        "cell_lib": Path(resolved_cell_lib) if resolved_cell_lib else None,
-        "manifest": Path(resolved_manifest) if resolved_manifest else None,
-        "outdir": Path(resolved_outdir),
+        "data_root": data_root,
+        "output_root": output_root,
+        "grid": _resolve_config_path(
+            resolved_grid, root=data_root, settings_path=settings_path
+        ),
+        "cell": _resolve_config_path(
+            resolved_cell, root=data_root, settings_path=settings_path
+        ),
+        "grid_lib": _resolve_config_path(
+            resolved_grid_lib, root=data_root, settings_path=settings_path
+        ),
+        "cell_lib": _resolve_config_path(
+            resolved_cell_lib, root=data_root, settings_path=settings_path
+        ),
+        "manifest": _resolve_config_path(
+            resolved_manifest, root=data_root, settings_path=settings_path
+        ),
+        "outdir": _resolve_config_path(
+            resolved_outdir, root=output_root, settings_path=settings_path
+        ),
         "backed": bool(resolved_backed),
         "mixed_low": float(resolved_mixed_low),
         "mixed_high": float(resolved_mixed_high),
@@ -1200,6 +1265,7 @@ def _write_resolved_settings(outdir: Path, settings: dict[str, Any]) -> None:
     payload = {
         "qc": {
             "inputs": {
+                "data_dir": str(settings["data_root"]) if settings["data_root"] else None,
                 "grid": str(settings["grid"]),
                 "cell": str(settings["cell"]),
                 "grid_lib": str(settings["grid_lib"]) if settings["grid_lib"] else None,
@@ -1223,6 +1289,8 @@ def _write_resolved_settings(outdir: Path, settings: dict[str, Any]) -> None:
             },
         }
     }
+    if settings.get("output_root") is not None:
+        payload["paths"] = {"output_root": str(settings["output_root"])}
     (outdir / "qc_settings_resolved.yml").write_text(
         yaml.safe_dump(payload, sort_keys=False),
         encoding="utf-8",

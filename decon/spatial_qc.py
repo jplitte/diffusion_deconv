@@ -153,6 +153,35 @@ def _resolve_setting(
     return default
 
 
+def _resolve_root_path(
+    root_value: Any, settings_path: Optional[Path]
+) -> Optional[Path]:
+    if root_value is None:
+        return None
+    root = Path(root_value).expanduser()
+    if root.is_absolute() or settings_path is None:
+        return root
+    return settings_path.parent / root
+
+
+def _resolve_config_path(
+    path_value: Any,
+    *,
+    root: Optional[Path],
+    settings_path: Optional[Path],
+) -> Optional[Path]:
+    if path_value is None:
+        return None
+    path = Path(path_value).expanduser()
+    if path.is_absolute():
+        return path
+    if root is not None:
+        return root / path
+    if settings_path is not None:
+        return settings_path.parent / path
+    return path
+
+
 def resolve_spatial_qc_config(
     *,
     settings_path: Optional[Path],
@@ -378,6 +407,27 @@ def resolve_spatial_qc_config(
         ),
         default=0.15,
     )
+    resolved_data_root = _resolve_setting(
+        None,
+        settings,
+        (
+            ("spatial_qc", "inputs", "data_dir"),
+            ("paths", "spatial_data_root"),
+            ("paths", "qc_data_root"),
+            ("qc", "inputs", "data_dir"),
+            ("paths", "data_root"),
+            ("data_dir",),
+        ),
+    )
+    resolved_output_root = _resolve_setting(
+        None,
+        settings,
+        (
+            ("spatial_qc", "output", "output_root"),
+            ("paths", "output_root"),
+            ("output_root",),
+        ),
+    )
 
     if resolved_h5ad is None:
         raise ValueError(
@@ -385,13 +435,27 @@ def resolve_spatial_qc_config(
             "in the settings file."
         )
 
+    data_root = _resolve_root_path(resolved_data_root, settings_path)
+    output_root = _resolve_root_path(resolved_output_root, settings_path)
     cfg = {
         "settings_path": str(settings_path) if settings_path else None,
-        "h5ad": Path(resolved_h5ad),
-        "image": Path(resolved_image) if resolved_image else None,
-        "nuclei_contours": Path(resolved_nuclei) if resolved_nuclei else None,
-        "expanded_contours": Path(resolved_expanded) if resolved_expanded else None,
-        "outdir": Path(resolved_outdir),
+        "data_root": data_root,
+        "output_root": output_root,
+        "h5ad": _resolve_config_path(
+            resolved_h5ad, root=data_root, settings_path=settings_path
+        ),
+        "image": _resolve_config_path(
+            resolved_image, root=data_root, settings_path=settings_path
+        ),
+        "nuclei_contours": _resolve_config_path(
+            resolved_nuclei, root=data_root, settings_path=settings_path
+        ),
+        "expanded_contours": _resolve_config_path(
+            resolved_expanded, root=data_root, settings_path=settings_path
+        ),
+        "outdir": _resolve_config_path(
+            resolved_outdir, root=output_root, settings_path=settings_path
+        ),
         "x_col": str(resolved_x_col) if resolved_x_col else None,
         "y_col": str(resolved_y_col) if resolved_y_col else None,
         "contour_x_col": str(resolved_contour_x_col)
@@ -963,6 +1027,7 @@ def _write_resolved_settings(outdir: Path, cfg: dict[str, Any]) -> None:
     payload = {
         "spatial_qc": {
             "inputs": {
+                "data_dir": str(cfg["data_root"]) if cfg["data_root"] else None,
                 "h5ad": str(cfg["h5ad"]),
                 "image": str(cfg["image"]) if cfg["image"] else None,
                 "nuclei_contours": str(cfg["nuclei_contours"])
@@ -995,6 +1060,8 @@ def _write_resolved_settings(outdir: Path, cfg: dict[str, Any]) -> None:
             },
         }
     }
+    if cfg.get("output_root") is not None:
+        payload["paths"] = {"output_root": str(cfg["output_root"])}
     (outdir / "spatial_qc_settings_resolved.yml").write_text(
         yaml.safe_dump(payload, sort_keys=False),
         encoding="utf-8",
