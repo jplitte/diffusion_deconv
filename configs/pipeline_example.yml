@@ -1,0 +1,49 @@
+paths:
+  qc_data_root: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01
+  spatial_data_root: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01
+  output_root: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/analysis_results/
+
+qc:
+  inputs:
+    grid: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01/EXP01_grid_binned_10um_raw.h5ad
+    cell: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01/EXP01_cell_binned_raw.h5ad
+    grid_lib: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01/EXP01_grid_binned_10um_raw.effective_lib_sizes.txt
+    cell_lib: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01/EXP01_cell_binned_raw.effective_lib_sizes.txt
+    manifest: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01/pipeline-manifest.json
+  output:
+    outdir: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/analysis_results/qc_out
+    backed: false
+    make_plots: true
+    chunk_size: 2048
+  thresholds:
+    mixed_low: 0.1
+    mixed_high: 0.9
+    min_umi: 50
+  species_patterns:
+    human: [human, hg, grch, ensg]
+    pig: [pig, sus, ssc, sscrofa, enssscg]
+
+spatial_qc:
+  inputs:
+    h5ad: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01/EXP01_cell_binned_raw.h5ad
+    image: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01/EXP01.ome.tiff
+    nuclei_contours: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01/EXP01_nuclei_contour_coords.csv
+    expanded_contours: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/CXKLTD01_2ndRUN_2025July-c043bda4-140b-4164-9614-5ff7541337ab/results/EXP01/EXP01_Expanded_5um_cell_contour_coords.csv
+  columns:
+    x_col: null
+    y_col: null
+    contour_x_col: null
+    contour_y_col: null
+    contour_id_col: null
+  output:
+    outdir: /gpfs/data/keatinglab/jpl263/illumina_for_austin/Keating_Results/analysis_results/spatial_qc_out
+    max_dim: 4000
+    sample_size: 30000
+    analysis_sample_size: 60000
+    max_contours_plot: 200
+    seed: 0
+  thresholds:
+    min_coord_coverage: 0.95
+    min_in_bounds_fraction: 0.9
+    min_bbox_fraction: 0.5
+    axis_swap_margin: 0.15
